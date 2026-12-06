@@ -10,13 +10,6 @@
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">J♠</div><div><h1>JACK THIEF</h1><small>Private card club · cloud edition</small></div></div><div class="pill" id="statusPill">Not connected</div></header>
 <section class="hero"><div class="eyebrow">A PRIVATE TABLE FOR YOUR CREW</div><h2>Play your cards.<br><span style="color:var(--gold)">Keep your secrets.</span></h2><p>Up to five players. Your hand is private: you see your own cards; other players see only their backs. Virtual coins only.</p></section>
-<section id="setupView" class="panel">
-<h3>Connect Jack Thief to your Supabase project</h3><p class="muted small">Enter the Project URL and Publishable Key from Supabase → Project Settings → API Keys. These are browser-side connection details, not your database password or secret key.</p>
-<div class="field"><label for="projectUrl">SUPABASE PROJECT URL</label><input id="projectUrl" placeholder="https://your-project.supabase.co" autocomplete="url"></div>
-<div class="field"><label for="publishableKey">SUPABASE PUBLISHABLE KEY</label><input id="publishableKey" placeholder="sb_publishable_..." autocomplete="off"></div>
-<div class="row"><button id="connectBtn">Connect securely</button><button class="secondary" id="clearConfigBtn" type="button">Clear saved settings</button></div>
-<div class="notice">The URL and publishable key are saved in this browser only. Database access is controlled by your Supabase authentication and Row Level Security policies. Never enter a secret/service-role key here.</div><div id="setupMsg" class="message"></div>
-</section>
 <section id="authView" class="grid hidden" style="margin-top:16px">
 <div class="panel"><h3 id="authTitle">Player login</h3><div class="tabs"><button class="secondary" id="loginTab">Log in</button><button class="secondary" id="signupTab">Create account</button></div>
 <div class="field" id="usernameField"><label for="username">PLAYER USERNAME</label><input id="username" maxlength="18" placeholder="Choose a name (3–18 characters)"></div>
@@ -51,14 +44,19 @@
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const $=id=>document.getElementById(id), fmt=n=>Number(n||0).toLocaleString('en-IN');
-const CONFIG_KEY='jackThiefSupabaseConfigV1'; let supabase=null, mode='login', session=null;
+const SUPABASE_URL='https://xqtynyzgbdhzxoaaleye.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_Dm8ngE0YkNv1UldlUvclzA_WO0H6';
+let supabase=null, mode='login', session=null;
 function msg(id,text,type=''){const el=$(id);el.textContent=text;el.className='message '+type}
-function show(view){['setupView','authView','appView'].forEach(id=>$(id).classList.toggle('hidden',id!==view))}
+function show(view){['authView','appView'].forEach(id=>$(id).classList.toggle('hidden',id!==view))}
 function setMode(next){mode=next;$('authTitle').textContent=next==='login'?'Player login':'Create your player account';$('usernameField').classList.toggle('hidden',next==='login');$('authBtn').textContent=next==='login'?'Log in':'Create account';$('loginTab').classList.toggle('secondary',next!=='login');$('signupTab').classList.toggle('secondary',next!=='signup');msg('authMsg','')}
-function loadConfig(){try{const c=JSON.parse(localStorage.getItem(CONFIG_KEY)||'null');if(c){$('projectUrl').value=c.url||'';$('publishableKey').value=c.key||'';return c}}catch{}return null}
-async function connect(url,key){if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url))throw new Error('Enter the Supabase Project URL, for example https://your-project.supabase.co');if(!key||key.startsWith('sb_secret_')||key.toLowerCase().includes('service_role'))throw new Error('Use the Publishable key, never a secret or service-role key.');supabase=createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});const {data,error}=await supabase.auth.getSession();if(error)throw error;localStorage.setItem(CONFIG_KEY,JSON.stringify({url,key}));$('statusPill').textContent='Supabase connected';show('authView');if(data.session){session=data.session;await loadDashboard()}else setMode('login')}
-$('connectBtn').onclick=async()=>{msg('setupMsg','Connecting…');$('connectBtn').disabled=true;try{await connect($('projectUrl').value.trim().replace(/\/$/,''),$('publishableKey').value.trim());msg('setupMsg','Connection established. Sign in or create a player account.','ok')}catch(e){msg('setupMsg',e.message,'error')}finally{$('connectBtn').disabled=false}};
-$('clearConfigBtn').onclick=()=>{localStorage.removeItem(CONFIG_KEY);$('projectUrl').value='';$('publishableKey').value='';msg('setupMsg','Saved browser connection settings cleared.')};
+async function connect(){
+ if(!SUPABASE_URL.startsWith('https://')||!SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_')) throw new Error('The website Supabase configuration is invalid.');
+ supabase=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ const {data,error}=await supabase.auth.getSession();if(error)throw error;
+ $('statusPill').textContent='Supabase connected';show('authView');
+ if(data.session){session=data.session;await loadDashboard()}else setMode('login');
+}
 $('loginTab').onclick=()=>setMode('login');$('signupTab').onclick=()=>setMode('signup');
 $('authBtn').onclick=async()=>{if(!supabase){msg('authMsg','Connect your Supabase project first.','error');return}const email=$('email').value.trim(),password=$('password').value; if(!email||!password){msg('authMsg','Enter your email and password.','error');return} $('authBtn').disabled=true;try{if(mode==='signup'){const username=$('username').value.trim();if(username.length<3||username.length>18){throw new Error('Username must be 3–18 characters.')}const {data,error}=await supabase.auth.signUp({email,password,options:{data:{username}}});if(error)throw error;if(data.session){session=data.session;await loadDashboard()}else{msg('authMsg','Account created. Check your email for a confirmation link, then return here and log in.','ok')}}else{const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;session=data.session;await loadDashboard()}}catch(e){msg('authMsg',e.message,'error')}finally{$('authBtn').disabled=false}};
 async function loadDashboard(){if(!session)return;show('appView');msg('authMsg','');$('statusPill').textContent='Signed in · cloud';const uid=session.user.id;
@@ -78,7 +76,7 @@ async function loadAdminPlayers(){const {data:profiles,error}=await supabase.fro
 const wm=new Map(wallets.map(x=>[x.user_id,x.balance])),rm=new Map(roles.map(x=>[x.user_id,x.role]));$('adminPlayers').innerHTML=(profiles||[]).map(p=>`<tr><td>${esc(p.username)}</td><td>${fmt(wm.get(p.id))}</td><td>${esc(rm.get(p.id)||'—')}</td></tr>`).join('');$('giftPlayer').innerHTML=(profiles||[]).filter(p=>p.id!==session.user.id).map(p=>`<option value="${p.id}">${esc(p.username)}</option>`).join('');if(!profiles?.some(p=>p.id!==session.user.id))$('giftPlayer').innerHTML='<option value="">No other players yet</option>'}
 $('giftBtn').onclick=async()=>{const target=$('giftPlayer').value,amount=Number($('giftAmount').value),note=$('giftNote').value.trim()||'Gift from Jack Thief admin';if(!target){msg('giftMsg','Register another player before gifting coins.','error');return}if(!Number.isSafeInteger(amount)||amount<=0){msg('giftMsg','Enter a whole-number gift greater than zero.','error');return}$('giftBtn').disabled=true;try{const {data,error}=await supabase.rpc('admin_gift_coins',{target_user_id:target,gift_amount:amount,gift_note:note});if(error)throw error;msg('giftMsg','Gift successful. New player balance: '+fmt(data),'ok');await loadAdminPlayers();}catch(e){msg('giftMsg',e.message,'error')}finally{$('giftBtn').disabled=false}};
 $('logoutBtn').onclick=async()=>{await supabase.auth.signOut();session=null;$('statusPill').textContent='Supabase connected';show('authView');setMode('login')};
-const cfg=loadConfig();if(cfg){$('statusPill').textContent='Saved connection details found';try{await connect(cfg.url,cfg.key)}catch(e){show('setupView');msg('setupMsg','Could not connect using saved settings: '+e.message,'error')}}
+try{await connect()}catch(e){$('statusPill').textContent='Connection error';show('authView');msg('authMsg','Could not connect to the game server: '+e.message,'error')}
 
 // Multiplayer game controls (requires final_upgrade.sql)
 let activeRoomId=null, activeRoundId=null, activeRoomCode=null, gamePoll=null;
